@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transaction Isolation Levels Demo</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        h2 {
+            color: #666;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+        }
+        .section {
+            margin-bottom: 30px;
+        }
+        .button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .button:hover {
+            background-color: #0056b3;
+        }
+        .button.danger {
+            background-color: #dc3545;
+        }
+        .button.danger:hover {
+            background-color: #c82333;
+        }
+        .button.success {
+            background-color: #28a745;
+        }
+        .button.success:hover {
+            background-color: #218838;
+        }
+        .input-group {
+            margin: 10px 0;
+        }
+        label {
+            display: inline-block;
+            width: 120px;
+            font-weight: bold;
+        }
+        input, select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 200px;
+        }
+        .result {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 10px;
+            white-space: pre-wrap;
+            font-family: monospace;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>Spring Boot Transaction Isolation Levels Demo</h1>
+    
+    <div class="container">
+        <h2>Setup</h2>
+        <button class="button success" onclick="setupTestData()">Create Test Data</button>
+        <button class="button" onclick="getAllAccounts()">Get All Accounts</button>
+        <div id="setupResult" class="result"></div>
+    </div>
+
+    <div class="grid">
+        <div class="container">
+            <h2>Transaction Isolation Levels</h2>
+            <div class="input-group">
+                <label>Account Number:</label>
+                <input type="text" id="accountNumber" value="ACC001" placeholder="e.g., ACC001">
+            </div>
+            <button class="button" onclick="testIsolationLevel('read-uncommitted')">Read Uncommitted</button>
+            <button class="button" onclick="testIsolationLevel('read-committed')">Read Committed</button>
+            <button class="button" onclick="testIsolationLevel('repeatable-read')">Repeatable Read</button>
+            <button class="button" onclick="testIsolationLevel('serializable')">Serializable</button>
+            <div id="isolationResult" class="result"></div>
+        </div>
+
+        <div class="container">
+            <h2>Money Transfers</h2>
+            <div class="input-group">
+                <label>From Account:</label>
+                <input type="text" id="fromAccount" value="ACC001" placeholder="e.g., ACC001">
+            </div>
+            <div class="input-group">
+                <label>To Account:</label>
+                <input type="text" id="toAccount" value="ACC002" placeholder="e.g., ACC002">
+            </div>
+            <div class="input-group">
+                <label>Amount:</label>
+                <input type="number" id="amount" value="100" step="0.01" placeholder="e.g., 100.00">
+            </div>
+            <button class="button" onclick="transferMoney('pessimistic')">Pessimistic Lock Transfer</button>
+            <button class="button" onclick="transferMoney('optimistic')">Optimistic Lock Transfer</button>
+            <div id="transferResult" class="result"></div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="container">
+            <h2>Concurrency Demos</h2>
+            <div class="input-group">
+                <label>Account Number:</label>
+                <input type="text" id="demoAccountNumber" value="ACC001" placeholder="e.g., ACC001">
+            </div>
+            <button class="button danger" onclick="startDemo('dirty-read')">Dirty Read Demo</button>
+            <button class="button danger" onclick="startDemo('non-repeatable-read')">Non-repeatable Read Demo</button>
+            <button class="button danger" onclick="startDemo('phantom-read')">Phantom Read Demo</button>
+            <div id="demoResult" class="result"></div>
+        </div>
+
+        <div class="container">
+            <h2>Account Management</h2>
+            <div class="input-group">
+                <label>Account Number:</label>
+                <input type="text" id="updateAccountNumber" value="ACC001" placeholder="e.g., ACC001">
+            </div>
+            <div class="input-group">
+                <label>New Balance:</label>
+                <input type="number" id="newBalance" value="1500" step="0.01" placeholder="e.g., 1500.00">
+            </div>
+            <button class="button" onclick="updateBalance()">Update Balance</button>
+            <button class="button" onclick="getAccount()">Get Account</button>
+            <div id="accountResult" class="result"></div>
+        </div>
+    </div>
+
+    <div class="container">
+        <h2>Health Check</h2>
+        <button class="button" onclick="healthCheck()">Check Health</button>
+        <div id="healthResult" class="result"></div>
+    </div>
+
+    <script>
+        const API_BASE = '/api/transactions';
+
+        async function makeRequest(url, method = 'GET', body = null) {
+            try {
+                const options = {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                };
+                
+                if (body) {
+                    options.body = JSON.stringify(body);
+                }
+                
+                const response = await fetch(url, options);
+                const result = await response.text();
+                
+                if (response.ok) {
+                    return { success: true, data: result };
+                } else {
+                    return { success: false, error: result };
+                }
+            } catch (error) {
+                return { success: false, error: error.message };
+            }
+        }
+
+        function displayResult(elementId, result) {
+            const element = document.getElementById(elementId);
+            if (result.success) {
+                element.style.color = 'green';
+                element.textContent = result.data;
+            } else {
+                element.style.color = 'red';
+                element.textContent = 'Error: ' + result.error;
+            }
+        }
+
+        async function setupTestData() {
+            const result = await makeRequest(`${API_BASE}/setup`, 'POST');
+            displayResult('setupResult', result);
+        }
+
+        async function getAllAccounts() {
+            const result = await makeRequest(`${API_BASE}/accounts`);
+            displayResult('setupResult', result);
+        }
+
+        async function testIsolationLevel(isolationLevel) {
+            const accountNumber = document.getElementById('accountNumber').value;
+            const result = await makeRequest(`${API_BASE}/isolation/${isolationLevel}/${accountNumber}`);
+            displayResult('isolationResult', result);
+        }
+
+        async function transferMoney(lockType) {
+            const fromAccount = document.getElementById('fromAccount').value;
+            const toAccount = document.getElementById('toAccount').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+            
+            const body = {
+                fromAccount: fromAccount,
+                toAccount: toAccount,
+                amount: amount
+            };
+            
+            const result = await makeRequest(`${API_BASE}/transfer/${lockType}`, 'POST', body);
+            displayResult('transferResult', result);
+        }
+
+        async function startDemo(demoType) {
+            const accountNumber = document.getElementById('demoAccountNumber').value;
+            let url = `${API_BASE}/demo/${demoType}`;
+            
+            if (demoType !== 'phantom-read') {
+                url += `/${accountNumber}`;
+            }
+            
+            const result = await makeRequest(url, 'POST');
+            displayResult('demoResult', result);
+        }
+
+        async function updateBalance() {
+            const accountNumber = document.getElementById('updateAccountNumber').value;
+            const newBalance = parseFloat(document.getElementById('newBalance').value);
+            
+            const body = {
+                balance: newBalance
+            };
+            
+            const result = await makeRequest(`${API_BASE}/accounts/${accountNumber}/balance`, 'PUT', body);
+            displayResult('accountResult', result);
+        }
+
+        async function getAccount() {
+            const accountNumber = document.getElementById('updateAccountNumber').value;
+            const result = await makeRequest(`${API_BASE}/accounts/${accountNumber}`);
+            displayResult('accountResult', result);
+        }
+
+        async function healthCheck() {
+            const result = await makeRequest(`${API_BASE}/health`);
+            displayResult('healthResult', result);
+        }
+
+        // Initialize the page
+        window.onload = function() {
+            healthCheck();
+        };
+    </script>
+</body>
+</html> 
